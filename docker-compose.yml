@@ -1,0 +1,44 @@
+# Self-hosted n8n for LendLoop.
+#   cp n8n/.env.example n8n/.env   # then fill in the values
+#   docker compose up -d
+#   docker compose run --rm n8n-import   # imports the 3 workflows (once)
+# UI: http://localhost:5678
+
+x-n8n-env: &n8n-env
+  env_file: ./n8n/.env
+  environment:
+    GENERIC_TIMEZONE: UTC
+    TZ: UTC
+    N8N_DIAGNOSTICS_ENABLED: "false"
+    N8N_PERSONALIZATION_ENABLED: "false"
+    # Code nodes need Node's crypto module for HMAC signing/verification.
+    NODE_FUNCTION_ALLOW_BUILTIN: crypto
+    # Lets workflows read the LendLoop secrets as $env.X (instead of storing
+    # them in the workflow JSON). Trade-off discussed in the README.
+    N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+    # Keep execution history bounded.
+    EXECUTIONS_DATA_PRUNE: "true"
+    EXECUTIONS_DATA_MAX_AGE: "336" # hours (14 days)
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.18
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678" # only on localhost; expose through a tunnel/reverse proxy with TLS
+    <<: *n8n-env
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  # One-shot helper: imports the exported workflows into the same data volume.
+  n8n-import:
+    image: docker.n8n.io/n8nio/n8n:2.50.18
+    profiles: ["tools"]
+    <<: *n8n-env
+    entrypoint: ["n8n", "import:workflow", "--separate", "--input=/workflows"]
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+
+volumes:
+  n8n_data:
