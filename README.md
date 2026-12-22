@@ -110,9 +110,18 @@ Keep `npx convex dev` running (it pushes functions on save).
 ### 2. Clerk
 
 1. Create an application in the Clerk dashboard.
-2. Activate the **Convex integration** (Clerk dashboard > Integrations > Convex). This makes Clerk issue tokens with audience `convex`. The app reads the `email` and `given_name` claims of that token (for notifications and display). If they are missing (names show as "Neighbor" and notifications have no address), add them in Clerk dashboard > Sessions > Customize session token: `{ "email": "{{user.primary_email_address}}", "given_name": "{{user.first_name}}" }`.
-3. Copy the publishable and secret keys into `.env.local` (see `.env.example`).
-4. Tell Convex which issuer to trust:
+2. Activate the **Convex integration** (Clerk dashboard > Integrations > Convex). This makes Clerk issue tokens with audience `convex`.
+3. Add the `email` and `given_name` claims to the session token (Clerk dashboard > Sessions > Customize session token), keeping the `aud` claim the integration added:
+   ```json
+   {
+     "aud": "convex",
+     "email": "{{user.primary_email_address}}",
+     "given_name": "{{user.first_name}}"
+   }
+   ```
+   The integration alone does not send the email. Without it, notifications have no address and `users:setRole` (which looks users up by email) cannot find the account. A user who signed in before this change gets the email on the next page load once their token refreshes (about a minute).
+4. Copy the publishable and secret keys into `.env.local` (see `.env.example`).
+5. Tell Convex which issuer to trust:
 
 ```bash
 npx convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-app>.clerk.accounts.dev
@@ -121,7 +130,7 @@ npx convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-app>.clerk.accounts.dev
 ### 3. Run the app
 
 ```bash
-npm run dev            # http://localhost:3000
+npm run dev            # open http://localhost:3000 (not 127.0.0.1: Clerk's development instance stays stuck loading there)
 ```
 
 Sign in once, then make yourself admin (roles can only be changed from the CLI/dashboard, never from the browser):
@@ -254,6 +263,12 @@ The n8n workflows were run on a real n8n 2.50 instance against `n8n/dev/mock-con
 N8N_TO_CONVEX_SECRET=<secret-2> node n8n/dev/mock-convex.mjs              # then point CONVEX_SITE_URL in n8n/.env at this mock (port 4010)
 CONVEX_TO_N8N_SECRET=<secret-1> node n8n/dev/send-test-event.mjs good      # also: unsigned | badsecret | stale | tampered
 ```
+
+### Manual check with real accounts
+
+On a real Clerk development instance and a real Convex dev deployment, in a browser, I checked: the public page (read-only list), sign-in, creating and editing a listing, the category filter, the *My listings*, *My requests* and *Incoming requests* views, the admin page refused to a plain user and shown (all four tabs) after `users:setRole`, and a borrow request sent from a second account (shown as *Pending*).
+
+Not yet checked with real accounts: approving, declining and returning a loan in the browser (covered only by the Convex tests above), and the n8n workflows against the real Convex deployment (only against the mock).
 
 ## What I would change for production
 
